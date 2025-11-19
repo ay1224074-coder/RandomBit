@@ -1,0 +1,580 @@
+/* ============================================
+   変数（共通色・アニメーション時間）
+============================================ */
+:root {
+    --bg-main: #f0f8ff;
+    --blue-main: #004c80;
+    --blue-sub: #005b9f;
+    --blue-accent: #007acc;
+    --border-blue: #80c8ff;
+
+    --term-bg: #e8f4fc;
+    --term-border: #66bfff;
+
+    --fade-time: 0.6s;
+
+    --p-low-bg: #ffe5e5;
+    --p-low-color: #a00000;
+
+    --p-mid-bg: #fff8d5;
+    --p-mid-color: #8c6a00;
+
+    --p-high-bg: #d8ffe8;
+    --p-high-color: #006b3a;
+    --p-high-border: #00a05a;
+}
+
+/* ============================================
+   基本レイアウト
+============================================ */
+body {
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    line-height: 1.6;
+    background-color: var(--bg-main);
+    color: #222;
+    margin: 40px;
+    transition: background-color 0.5s ease;
+}
+
+/* 見出し */
+h1 {
+    color: var(--blue-main);
+    border-bottom: 2px solid var(--border-blue);
+    padding-bottom: 5px;
+    animation: fadeInDown var(--fade-time) ease;
+}
+h2, h3 {
+    color: var(--blue-sub);
+    animation: fadeInUp var(--fade-time) ease;
+}
+
+/* 目次リンク */
+ul {
+    list-style: none;
+    padding: 0;
+    animation: fadeIn 0.8s ease;
+}
+ul li { margin: 5px 0; }
+
+a {
+    color: var(--blue-accent);
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+a:hover {
+    text-decoration: underline;
+    color: var(--blue-main);
+}
+
+/* ============================================
+   本文ブロック共通
+============================================ */
+.term,
+div[class^="trajectory"] {
+    background-color: #fff;
+    border: 1px solid #d0e6f7;
+    border-radius: 8px;
+    padding: 22px 25px 22px 55px;
+    margin: 25px 0 25px 45px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    font-size: 1.05rem;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: fadeSlideIn var(--fade-time) ease forwards;
+}
+
+/* 用語解説 */
+.term {
+    background: var(--term-bg);
+    border-left: 5px solid var(--term-border);
+}
+
+/* ============================================
+   details / summary
+============================================ */
+details {
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+summary {
+    position: relative;
+    padding-left: 30px;
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--blue-main);
+    transition: color 0.2s ease;
+}
+
+summary::before {
+    content: "▶";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--blue-accent);
+    transition: transform 0.25s ease, color 0.25s ease;
+}
+
+details[open] summary::before {
+    transform: rotate(90deg);
+    color: var(--blue-sub);
+}
+
+summary:hover {
+    color: var(--blue-accent);
+    text-decoration: underline;
+}
+
+/* 開閉する内容（途中で途切れない版） */
+details dl {
+    margin-top: 12px;
+    padding: 0 18px;
+    background: #fff;
+    border-radius: 5px;
+    border: 1px solid #d0e6f7;
+    display: none;        /* 閉じている時は非表示 */
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+details[open] dl {
+    display: block;       /* 開くと表示 */
+    padding: 12px 18px;
+    opacity: 1;
+}
+
+/* ============================================
+   コード領域（aside）
+============================================ */
+aside {
+    display: block;
+    background: #f5faff;
+    color: #333;
+    font-family: Consolas, monospace;
+    padding: 8px 12px;
+    margin: 10px 0 10px 10px;
+    border-radius: 4px;
+    border: 1px solid #cfe8f6;
+    overflow-y: scroll;
+    max-height: 180px;
+    line-height: 1.3;
+    background-clip: padding-box;
+    transition: box-shadow 0.2s ease;
+}
+aside:hover {
+    box-shadow: 0 0 8px rgba(0, 122, 204, 0.3);
+}
+
+/* ============================================
+   表
+============================================ */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    background: #fdfefe;
+    font-size: 0.95rem;
+    animation: fadeIn 0.8s ease;
+}
+
+th, td {
+    border: 1px solid #aacbe4;
+    padding: 6px;
+    text-align: center;
+    font-weight: 600;
+}
+
+th {
+    background: #cde8ff;
+    color: #003c66;
+}
+
+/* p値 */
+.statinfo { font-size: 1rem; font-weight: 400; }
+
+/* p値色 */
+td.p-low {
+    background: var(--p-low-bg);
+    color: var(--p-low-color);
+}
+td.p-mid {
+    background: var(--p-mid-bg);
+    color: var(--p-mid-color);
+}
+td.p-high {
+    background: var(--p-high-bg);
+    color: var(--p-high-color);
+    font-weight: 800;
+    border: 2px solid var(--p-high-border);
+    box-shadow: 0 0 6px rgba(0,160,90,0.18);
+}
+
+/* 結果セル */
+td.result-pass {
+    background: var(--p-high-bg) !important;
+    color: var(--p-high-color) !important;
+    border: 2px solid var(--p-high-border) !important;
+    font-weight: 800 !important;
+}
+td.result-fail {
+    background: var(--p-low-bg) !important;
+    color: var(--p-low-color) !important;
+    border: none !important;
+    font-weight: 700 !important;
+}
+
+/* ============================================
+   GIF レイアウト
+============================================ */
+img[src$=".gif"] {
+    display: block;
+    max-width: 220px;
+    width: 30%;
+    height: auto;
+    float: right;
+    margin: 6px 0 12px 18px;
+    border-radius: 6px;
+    border: 1px solid rgba(0,0,0,0.06);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+}
+
+/* ラッパー */
+.gif-wrapper {
+    position: relative;
+    display: inline-block;
+}
+
+/* ============================================
+   GIFクリック拡大ビュー
+============================================ */
+#gif-viewer-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+}
+#gif-viewer-overlay img {
+    max-width: 95%;
+    max-height: 95%;
+    border-radius: 8px;
+    background: #fff;
+    padding: 4px;
+}
+
+/* ============================================
+   フッタ（タイポ修正）
+============================================ */
+address {
+    display: block;
+    background: #e3f3ff;
+    padding: 10px 15px;
+    border-top: 2px solid var(--border-blue);
+    margin-top: 40px;
+    font-size: 0.9em;
+    color: var(--blue-main);
+    animation: fadeInUp 0.8s ease;
+}
+
+/* ============================================
+   レスポンシブ
+============================================ */
+@media (max-width: 768px) {
+    img[src$=".gif"] {
+        float: none;
+        width: 48%;
+        max-width: 160px;
+        margin: 8px auto 12px auto;
+    }
+
+    body { margin: 20px; }
+    .term, div[class^="trajectory"] {
+        margin-left: 20px;
+        padding-left: 35px;
+    }
+}
+
+/* ============================================
+   p= の補助
+============================================ */
+td span.pval::before {
+    content: "p=";
+    margin-right: 4px;
+    opacity: 0.9;
+    font-weight: 700;
+}
+
+/* ============================================
+   アニメーション
+============================================ */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeInDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+/* 枠そのものに位置基準を作る */
+.term,
+div[class^="trajectory"] {
+    position: relative;      /* 追加 */
+    overflow: visible;       /* はみ出し許可 */
+}
+
+/* GIF を包むラッパー：右上に固定して拡大 */
+.gif-wrapper {
+    position: absolute;
+    top: 0px;               /* 枠より上に少し出す（調整可） */
+    right: 0px;             /* 枠の右に少し出す（調整可） */
+    width: 40%;               /* 最大幅（枠に対する割合） */
+    max-width: 260px;         /* デスクトップ上限（調整可） */
+    z-index: 10;
+}
+
+/* GIF 自体のスタイル（拡大に合わせて調整） */
+.gif-wrapper img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid rgba(0,0,0,0.08);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+}
+/* ============================================
+   変数（共通色・アニメーション時間）
+============================================ */
+:root {
+    --bg-main: #f0f8ff;
+    --blue-main: #004c80;
+    --blue-sub: #005b9f;
+    --blue-accent: #007acc;
+    --border-blue: #80c8ff;
+
+    --term-bg: #e8f4fc;
+    --term-border: #66bfff;
+
+    --fade-time: 0.6s;
+
+    --p-low-bg: #ffe5e5;
+    --p-low-color: #a00000;
+
+    --p-mid-bg: #fff8d5;
+    --p-mid-color: #8c6a00;
+
+    --p-high-bg: #d8ffe8;
+    --p-high-color: #006b3a;
+    --p-high-border: #00a05a;
+}
+
+/* ============================================
+   基本レイアウト
+============================================ */
+body {
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    line-height: 1.6;
+    background-color: var(--bg-main);
+    color: #222;
+    margin: 40px;
+    transition: background-color 0.5s ease;
+}
+
+/* 見出し */
+h1 {
+    color: var(--blue-main);
+    border-bottom: 2px solid var(--border-blue);
+    padding-bottom: 5px;
+    animation: fadeInDown var(--fade-time) ease;
+}
+h2, h3 {
+    color: var(--blue-sub);
+    animation: fadeInUp var(--fade-time) ease;
+}
+
+/* 目次リンク */
+ul {
+    list-style: none;
+    padding: 0;
+    animation: fadeIn 0.8s ease;
+}
+ul li { margin: 5px 0; }
+
+a {
+    color: var(--blue-accent);
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+a:hover {
+    text-decoration: underline;
+    color: var(--blue-main);
+}
+
+/* ============================================
+   本文ブロック共通
+============================================ */
+.term,
+div[class^="trajectory"] {
+    background-color: #fff;
+    border: 1px solid #d0e6f7;
+    border-radius: 8px;
+    padding: 22px 25px 22px 55px;
+    margin: 25px 0 25px 45px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    font-size: 1.05rem;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: fadeSlideIn var(--fade-time) ease forwards;
+
+    position: relative;      /* GIF用の位置基準 */
+    overflow: visible;       /* はみ出し許可 */
+}
+
+/* 用語解説 */
+.term {
+    background: var(--term-bg);
+    border-left: 5px solid var(--term-border);
+}
+
+/* ============================================
+   GIF レイアウト（右上固定＆1.5倍拡大）
+============================================ */
+.gif-wrapper {
+    position: absolute;
+    top: 0;
+    right: -10px;   /* 枠の右に少し出す（調整可） */
+    width: 40%;
+    max-width: 260px;
+    z-index: 10;
+    transform: scale(1.5);      /* 1.5倍に拡大 */
+    transform-origin: top right; /* 右上を基準に拡大 */
+}
+
+.gif-wrapper img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid rgba(0,0,0,0.08);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+}
+
+/* ============================================
+   details / summary
+============================================ */
+details { cursor: pointer; transition: all 0.3s ease; }
+
+summary {
+    position: relative;
+    padding-left: 30px;
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--blue-main);
+    transition: color 0.2s ease;
+}
+
+summary::before {
+    content: "▶";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--blue-accent);
+    transition: transform 0.25s ease, color 0.25s ease;
+}
+
+details[open] summary::before {
+    transform: rotate(90deg);
+    color: var(--blue-sub);
+}
+
+summary:hover {
+    color: var(--blue-accent);
+    text-decoration: underline;
+}
+
+details dl {
+    margin-top: 12px;
+    padding: 0 18px;
+    background: #fff;
+    border-radius: 5px;
+    border: 1px solid #d0e6f7;
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: all 0.5s ease;
+}
+
+details[open] dl {
+    padding: 12px 18px;
+    max-height: 800px;
+    opacity: 1;
+}
+
+/* ============================================
+   アニメーション
+============================================ */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeInDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes fadeSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.gif-wrapper {
+    position: absolute;
+    top: 0;
+    right: 15px;   /* 枠の右に少し出す（調整可） */
+    width: 40%;
+    max-width: 260px;
+    z-index: 10;
+    transform: scale(1.5);
+    transform-origin: top right;
+}
+
+.gif-wrapper img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid rgba(0,0,0,0.08);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+}
+
+/* GIF上に文字を重ねる */
+.gif-wrapper .gif-caption {
+    position: absolute;
+    bottom: 15px;           /* GIFの下端から少し上に */
+    left: 55%;             /* 中央寄せ */
+    transform: translateX(-50%);
+    background: rgba(22, 151, 236, 0.5); /* 半透明背景 */
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    pointer-events: none;  /* 文字のクリックでGIFに影響しない */
+}
+#gif-viewer-overlay img {
+    max-width: 95% !important;
+    max-height: 95% !important;
+    width: auto !important;
+    height: auto !important;
+}
+details dl {
+    margin-top: 12px;
+    padding: 0 18px;
+    background: #fff;
+    border-radius: 5px;
+    border: 1px solid #d0e6f7;
+    display: none;
+    opacity: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    transition: opacity 0.3s ease;
+}
+
+details[open] dl {
+    display: block;
+    padding: 12px 18px;
+    opacity: 1;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+}

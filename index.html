@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="ja">
+    <head>
+        <link rel="stylesheet" href="style.css">
+        <link rel="stylesheet" href="style2.css">
+        <meta charset="UTF-8">
+        <title>
+            疑似乱数開発軌の軌跡
+        </title>
+    </head>
+    <body>
+ <script>
+document.addEventListener('DOMContentLoaded', function () {
+    // テーブルの全セルを走査
+    document.querySelectorAll('table tbody td').forEach(function(td) {
+        // セルテキストから "p=" を探す（例: "p=0.000000"）
+        var txt = td.textContent.trim();
+        var m = txt.match(/p\s*=\s*([0-9]*\.?[0-9]+)/);
+        if (m) {
+            var p = parseFloat(m[1]);
+            // クラス割り当て
+            if (p < 0.01) {
+                td.classList.add('p-low');
+            } else if (p < 0.05) {
+                td.classList.add('p-mid');
+            } else {
+                td.classList.add('p-high');
+            }
+            // 中のテキストを span に包む（見た目向上）
+            td.innerHTML = txt.replace(m[0], '<span class="pval">' + m[1] + '</span>');
+        }
+
+        // 「結果」列が "合格"/"不合格" の場合も強調
+        var t = txt.toLowerCase();
+        if (t.indexOf('合格') !== -1 || t.indexOf('pass') !== -1) {
+            td.classList.add('result-pass');
+        } else if (t.indexOf('不合格') !== -1 || t.indexOf('fail') !== -1) {
+            td.classList.add('result-fail');
+        }
+    });
+});
+</script>
+        <h2>目次</h2>
+        <ul>
+            <li><a href="#term">0.用語解説</a></li>
+            <li><a href="#trajectory1">1.無理数を利用して疑似乱数生成器を作る</a></li>
+            <li><a href="#trajectory2">2.シード値を使って疑似乱数生成器A型を作る</a></li>
+            <li><a href="#trajectory3">3.根幹部分の摘出して疑似乱数生成器B型を作る</a></li>
+            <li><a href="#trajectory4">4.改良して疑似乱数生成器C#型を作る</a></li>
+            <li><a href="#trajectory5">5.調整して疑似乱数生成器32-32型を作る</a></li>
+            <li><a href="#trajectory6">6.最後に疑似乱数生成器Ccc型を作る</a></li>
+            <li><a href="#trajectory7">7.疑似乱数生成器をテストにかけてみる</a></li>
+            <li><a href="#trajectory8">8.テスト結果と評価</a></li>
+            <li><a href="#trajectory9">9.ホワイトニングしてみる</a></li>
+            <li><a href="#trajectory10">10.ホワイトニング後のテスト結果と評価</a></li>
+            <li><a href="#trajectory11">11.初心に振り返り疑似乱数生成器BC型を作る</a></li>
+            <!--<li><a href="#trajectory12">12.Ccc型とBC型に詳しく評価してもらう</a></li>-->
+            <li><a href="#trajectory13">12.最後に</a></li>
+        </ul>
+        <div class="overvie">
+            <h1>以下の内容は福岡県立八幡高等学校の課題研究においての<br>疑似乱数生成器の研究の軌跡である。</h1>
+            <time datetime="2025-12-10">2025年12月10日</time>
+        </div>
+        <div class="term"><details>
+            <summary><h2 id="term">  0. 用語解説</h2></summary>
+            <dl><ol>
+                <li><h3><dt>乱数</dt></h3><dd>次の数が完全に予想ができない数</dd></li>
+                <li><h3><dt>疑似乱数</dt></h3><dd>確定したアルゴリズムで生み出されるランダムに見える数</dd></li>
+                <li><h3><dt>疑似乱数生成器</dt></h3><dd>疑似乱数を生成するアルゴリズム</dd></li>
+                <li><h3><dt>シード値</dt></h3><dd>コンピュータにおける乱数生成の開始点となる数</dd></li>
+                <li><h3><dt>ホワイトニング</dt></h3><dd>疑似乱数生成器に補正をかけてランダム性を底上げすること<br>本記事ではホワイトニングの実行は以下のものを実施することを指す</dd><dd></li>
+                    <ul>
+                        <li>XORホワイトニング（データをXORで“白くぼかす”ようにする手法）</li>
+                        <li>MurmurMix（データをよく混ぜて偏りをなくすためのハッシュ内部処理）</li>
+                    </ul>
+                </dd>
+                <li><h3><dt>CSPRNG</dt></h3><dd>以下の要素を持ち合わせた疑似乱数生成器</dd><dd></li>
+                    <ul>
+                        <li>予測不可能性（過去の出力から次の出力を予測できないこと。）</li>
+                        <li>シードの秘密性（シードが漏れると出力が全て再現可能になるため、シードが秘密であること。）</li>
+                        <li>前方秘匿性（内部状態が漏れても、過去の出力を逆算できないこと）</li>
+                        <li>後方秘匿性（内部状態が漏れても、将来の出力が予測できないこと）</li>
+                    </ul>
+                </dd>
+                <li><h3><dt>CSPRNG</dt></h3><dd>以下の要素を持ち合わせた疑似乱数生成器</dd><dd></li>
+                    <ul>
+                        <li>予測不可能性（過去の出力から次の出力を予測できないこと。）</li>
+                        <li>シードの秘密性（シードが漏れると出力が全て再現可能になるため、シードが秘密であること。）</li>
+                        <li>前方秘匿性（内部状態が漏れても、過去の出力を逆算できないこと）</li>
+                        <li>後方秘匿性（内部状態が漏れても、将来の出力が予測できないこと）</li>
+                    </ul>
+                </dd>
+                <li><h3><dt>NIST SP800-90</dt></h3><dd>CSPRNGの予測不可能性を保証するテスト。<br>ただし環境構築の観点から本記事では以下6つのテストに合格することをNIST SP800-90に合格したこととする</dd><dd></li>
+                    <ul>
+                        <li>ChiSquareRandomnessTest（ビット列中の0と1の出現頻度が理論値（等確率）に近いかをχ²検定で評価する。）</li>
+                        <li>SerialRandomnessTest（連続したビットペアやトリプレットの出現頻度を調べ、パターンの出現確率が均等かどうかを検定する。）</li>
+                        <li>BinaryRunRandomnessTest（連続する同一ビット（ラン）の長さと出現回数を分析し、理論分布との一致度を評価する。）</li>
+                        <li>CUSUMMaxRandomnessTest（累積和の最大偏差を調べ、系列が0と1の間でバランス良く変動しているか（偏りがないか）を検定する。）</li>
+                        <li>RunLengthRandomnessTest（特定長さのランの頻度が理論的に期待される値と一致するかを確認する。）</li>
+                        <li>SpectralRandomnessTest（フーリエ変換で周期的パターンを検出し、周期性や繰り返し構造が存在しないかを評価する）</li>
+                    </ul>
+                </dd>
+            </dl></ol>
+        </details></div>
+        <ol>
+            <div class="trajectory1">
+                <h2 id="trajectory1">
+                <li>無理数を利用して疑似乱数生成器を作る</li>
+                </h2>
+                無理数というのは定義的には分数で表すことができない数です。<br>
+                πや√３などで、注目したことは小数部分がいまだに法則性が解明されておらず、ランダムである点です。<br>
+                そして疑似乱数生成器を作って気づきました。<br>
+                無理数はいろいろな制限により無限に計算できるわけではなく、<br>
+                オーバーフローというものがあり計算できる数は有限でした。<br>
+                なので断念。
+            </div>
+            <div class="trajectory2">
+                <h2 id="trajectory2">
+                <li>シード値を使って疑似乱数生成器A型を作る</li>
+                </h2>
+                先ほど作った疑似乱数生成器で無理数のところをシード値に置き換えて使用してみます。<br>
+                ですが、生成速度が非常に遅くテストに受けるレベルに達していなかったです。
+                <aside>
+                    疑似乱数生成器aの概要はあまりにも膨大なプログラム量により割愛。
+                </aside>
+            </div>
+            <div class="trajectory3">
+                <h2 id="trajectory3">
+                <li>根幹部分の摘出して疑似乱数生成器B型を作る</li>
+                </h2>
+                疑似乱数生成器B型の概を説明します。<br>
+                シード値を32個用意して、<br>
+                変数ｘ番目の数字に1を足したものに変数ｘの和を計算します。<br>
+                その後、変数ｘ番目を出力し、最後尾に移動させてmを変数ｘとします。<br>
+                もしxが列の長さを超えたらxと列の長さの差をxとします。<br>
+                これを繰り返し、乱数列（出力された数列）を得ます。<br>
+                <div class="gif-wrapper">
+                <img src ="B.gif">
+                <div class="gif-caption">クリック</div>
+                </div><br>
+                理解が難しい方は以下のコードを解読してください。
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.util.ArrayList;</li>
+                    <li></li>
+                    <li>public class B {</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li></li>
+                    <li>                        int count1 = 0;</li>
+                    <li></li>
+                    <li>                        ArrayList&lt;Integer&gt; nums1 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                        ArrayList&lt;Integer&gt; nums2 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                        for (int i = 0; i &lt; 16; i++) {</li>
+                    <li>                            nums1.add(1);</li>
+                    <li>                            nums1.add(0);</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        while (true) {</li>
+                    <li>                            count1 += nums1.get(count1);</li>
+                    <li>                            count1++;</li>
+                    <li>                            if (nums1.size() &lt;= count1) {</li>
+                    <li>                                count1 -= nums1.size();</li>
+                    <li>                            }</li>
+                    <li>                            nums1.add(nums1.get(count1));</li>
+                    <li>                            nums2.add(nums1.get(count1));</li>
+                    <li>                            nums1.remove(count1);</li>
+                    <li>                            if (nums2.size() &gt; 10) {</li>
+                    <li>                                break;</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        System.out.println(nums2);</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory4">
+                <h2 id="trajectory4">
+                <li>改良して疑似乱数生成器C#型を作る</li>
+                </h2>
+                疑似乱数生成器C型の概要を説明します。<br>
+                B型から32個の乱数列を生成し、<br>
+                そのうち上16個の0、1の比率が高いほうを出力します。<br>
+                もし比率が0.5である場合は何も出力しません。<br>
+                これを繰り返し、乱数列（出力された数列）を得ます。<br>
+                <div class="gif-wrapper">
+                <img src ="C%23.gif">
+                <div class="gif-caption">クリック</div>
+                </div><br>
+                理解が難しい方は以下のコードを解読してください。
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.util.ArrayList;</li>
+                    <li></li>
+                    <li>public class C# {</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li></li>
+                    <li>                        int count1 = 0;</li>
+                    <li></li>
+                    <li>                        ArrayList&lt;Integer&gt; nums1 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                        ArrayList&lt;Integer&gt; nums2 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                        for (int i = 0; i &lt; 16; i++) {</li>
+                    <li>                            nums1.add(1);</li>
+                    <li>                            nums1.add(0);</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        while (true) {</li>
+                    <li>                            for(int i = 0; i &lt; 32; i++) {</li>
+                    <li>                                count1 += nums1.get(count1);</li>
+                    <li>                                count1++;</li>
+                    <li>                                if (nums1.size() &lt;= count1) {</li>
+                    <li>                                    count1 -= nums1.size();</li>
+                    <li>                                }</li>
+                    <li>                                nums1.add(nums1.get(count1));</li>
+                    <li>                                nums2.add(nums1.get(count1));</li>
+                    <li>                                nums1.remove(count1);</li>
+                    <li>                            }</li>
+                    <li></li>
+                    <li>                            double count2 = 0;</li>
+                    <li>                            double count3 = 0;</li>
+                    <li>                            while (count3 &lt;= (nums1.size() / 2)) {</li>
+                    <li>                                count2 += nums1.get((int)count3);</li>
+                    <li>                                count3++;</li>
+                    <li>                            }</li>
+                    <li>                            count3 = count2 / count3;</li>
+                    <li>                            if (count3 &lt; 0.5) {</li>
+                    <li>                                nums2.add(1);</li>
+                    <li>                            } else if (0.5 &lt; count3) {</li>
+                    <li>                                nums2.add(0);</li>
+                    <li>                            }</li>
+                    <li>                            if (nums2.size() &gt; 10) {</li>
+                    <li>                                break;</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        System.out.println(nums2);</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory5">
+                <h2 id="trajectory5">
+                <li>調整して疑似乱数生成器32-32型を作る</li>
+                </h2>
+                疑似乱数生成器32-32型の概要を説明します。<br>
+                C#型から32個の乱数列c#を生成し、<br>
+                その全要素の比率が0.5であった場合のみ全要素を出力します。<br>
+                もし比率が0.5でない場合は何も出力しません。<br>
+                これを繰り返し、乱数列（出力された数列）を得ます。<br>
+                <div class="gif-wrapper">
+                <img src ="32-32.gif">
+                <div class="gif-caption">クリック</div>
+                </div><br>
+                理解が難しい方は以下のコードを解読してください。
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.util.ArrayList;</li>
+                    <li></li>
+                    <li>public class 32-32 {</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li></li>
+                    <li>                        int count1 = 0;</li>
+                    <li></li>
+                    <li>                        ArrayList&lt;Integer&gt; nums1 = new ArrayList&lt;&gt;();</li>
+                    <li>                        ArrayList&lt;Integer&gt; nums2 = new ArrayList&lt;&gt;();</li>
+                    <li>                        ArrayList&lt;Integer&gt; nums3 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                        for (int i = 0; i &lt; 16; i++) {</li>
+                    <li>                            nums1.add(1);</li>
+                    <li>                            nums1.add(0);</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        while (true) {</li>
+                    <li>                            nums2.clear();</li>
+                    <li>                            while (31 &gt; nums2.size()) {</li>
+                    <li>                                for(int i = 0; i &lt; 32; i++) {</li>
+                    <li>                                    count1 += nums1.get(count1);</li>
+                    <li>                                    count1++;</li>
+                    <li>                                    if (nums1.size() &lt;= count1) {</li>
+                    <li>                                        count1 -= nums1.size();</li>
+                    <li>                                    }</li>
+                    <li>                                    nums1.add(nums1.get(count1));</li>
+                    <li>                                    nums2.add(nums1.get(count1));</li>
+                    <li>                                    nums1.remove(count1);</li>
+                    <li>                                }</li>
+                    <li></li>
+                    <li>                                double count2 = 0;</li>
+                    <li>                                double count3 = 0;</li>
+                    <li>                                while (count3 &lt;= (nums1.size() / 2)) {</li>
+                    <li>                                    count2 += nums1.get((int)count3);</li>
+                    <li>                                    count3++;</li>
+                    <li>                                }</li>
+                    <li>                                count3 = count2 / count3;</li>
+                    <li>                                if (count3 &lt; 0.5) {</li>
+                    <li>                                    nums2.add(1);</li>
+                    <li>                                } else if (0.5 &lt; count3) {</li>
+                    <li>                                    nums2.add(0);</li>
+                    <li>                                }</li>
+                    <li>                            }</li>
+                    <li></li>
+                    <li>                            double count3 = 0;</li>
+                    <li>                            double count2 = 0;</li>
+                    <li>                            while (count3 &lt;= nums1.size()) {</li>
+                    <li>                                count2 += nums2.get((int)count3);</li>
+                    <li>                                count3++;</li>
+                    <li>                            }</li>
+                    <li>                            if ((count2 / (count3 - 1)) == 0.5) {</li>
+                    <li>                                while(count3 &gt; 0) {</li>
+                    <li>                                    count3--;</li>
+                    <li>                                    nums3.add(nums2.get((int)count3));</li>
+                    <li>                                }</li>
+                    <li>                            }</li>
+                    <li>                            if (nums3.size() &gt; 10) {</li>
+                    <li>                                break;</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        System.out.println(nums3);</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory6">
+                <h2 id="trajectory6">
+                <li>最後に疑似乱数生成器Ccc型を作る</li>
+                </h2>
+                疑似乱数生成器Ccc型の概要を説明します。<br>
+                B型から32個の乱数列を生成し、<br>
+                そのうち下16個の0と1の比率が高いほうを<br>
+                C#の乱数列に追加するところまではC#と同様で、<br>
+                比率が同じ時、乱数列の全要素をCccの乱数列に出力します。<br>
+                C#の乱数列が32個たまったら、生成器32-32と同じ動作をします。<br>
+                これを繰り返し、乱数列（出力された数列）を得ます。<br>
+                <div class="gif-wrapper">
+                <img src ="Ccc.gif">
+                <div class="gif-caption">クリック</div>
+                </div><br>
+                理解が難しい方は以下のコードを解読してください。<br>
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.util.ArrayList;</li>
+                    <li></li>
+                    <li>public class Ccc {</li>
+                    <li></li>
+                    <li>                    static ArrayList&lt;Integer&gt; nums1 = new ArrayList&lt;&gt;();</li>
+                    <li>                    static ArrayList&lt;Integer&gt; nums2 = new ArrayList&lt;&gt;();</li>
+                    <li>                    static ArrayList&lt;Integer&gt; nums3 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li></li>
+                    <li>                        int count1 = 0;</li>
+                    <li></li>
+                    <li>                        for (int i = 0; i &lt; 16; i++) {</li>
+                    <li>                            nums1.add(1);</li>
+                    <li>                            nums1.add(0);</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        while (true) {</li>
+                    <li>                            nums2.clear();</li>
+                    <li></li>
+                    <li>                            while (31 &gt; nums2.size()) {</li>
+                    <li>                                for(int i = 0; i &lt; 32; i++) {</li>
+                    <li>                                    count1 += nums1.get(count1);</li>
+                    <li>                                    count1++;</li>
+                    <li>                                    if (nums1.size() &lt;= count1) {</li>
+                    <li>                                        count1 -= nums1.size();</li>
+                    <li>                                    }</li>
+                    <li>                                    nums1.add(nums1.get(count1));</li>
+                    <li>                                    nums2.add(nums1.get(count1));</li>
+                    <li>                                    nums1.remove(count1);</li>
+                    <li>                                }</li>
+                    <li></li>
+                    <li>                                double count2 = 0;</li>
+                    <li>                                double count3 = 0;</li>
+                    <li>                                while (count3 &lt;= (nums1.size() / 2)) {</li>
+                    <li>                                    count2 += nums1.get((int)count3);</li>
+                    <li>                                    count3++;</li>
+                    <li>                                }</li>
+                    <li>                                count3 = count2 / count3;</li>
+                    <li>                                if (count3 &lt; 0.5) {</li>
+                    <li>                                    nums2.add(1);</li>
+                    <li>                                } else if (0.5 &lt; count3) {</li>
+                    <li>                                    nums2.add(0);</li>
+                    <li>                                } else {</li>
+                    <li>                                    reprod();</li>
+                    <li>                                }</li>
+                    <li>                                reprod();</li>
+                    <li>                            }</li>
+                    <li>                            if (nums3.size() &gt; 10) {</li>
+                    <li>                                break;</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li>                        System.out.println(nums3);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    public static void reprod() {</li>
+                    <li>                        double count3 = 0;</li>
+                    <li>                        double count2 = 0;</li>
+                    <li>                        while (count3 &lt;= nums1.size()) {</li>
+                    <li>                            count2 += nums2.get((int)count3);</li>
+                    <li>                            count3++;</li>
+                    <li>                        }</li>
+                    <li>                        if ((count2 / (count3 -1)) == 0.5) {</li>
+                    <li>                            while(count3 &gt; 0) {</li>
+                    <li>                                count3--;</li>
+                    <li>                                nums3.add(nums2.get((int)count3));</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory7">
+                <h2 id="trajectory7">
+                <li>疑似乱数生成器をテストにかけてみる</li>
+                </h2>
+                ３～６までの疑似乱数生成器をテストにかけていきます。
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.io.BufferedReader;</li>
+                    <li>import java.io.FileReader;</li>
+                    <li>import java.io.IOException;</li>
+                    <li></li>
+                    <li>import org.apache.commons.math3.distribution.ChiSquaredDistribution;</li>
+                    <li>import org.apache.commons.math3.distribution.NormalDistribution;</li>
+                    <li></li>
+                    <li>public class RandomnessAnalyzer {</li>
+                    <li></li>
+                    <li>public static void main(String[] args) {</li>
+                    <li>String filePath = ".txt";</li>
+                    <li>String bits = readBitsFromFile(filePath);</li>
+                    <li>if (bits == null || bits.isEmpty()) {</li>
+                    <li>System.out.println("ビット列が読み込めませんでした。");</li>
+                    <li>return;</li>
+                    <li>}</li>
+                    <li>System.out.println("===== 乱数列検定結果 (p値付き) =====");</li>
+                    <li>chiSquareTest(bits);</li>
+                    <li>serialTest(bits);</li>
+                    <li>binaryRunTest(bits);</li>
+                    <li>cusumMaxTest(bits);</li>
+                    <li>runLengthTest(bits);</li>
+                    <li>spectralTest(bits);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static String readBitsFromFile(String filePath) {</li>
+                    <li>StringBuilder sb = new StringBuilder();</li>
+                    <li>try (BufferedReader br = new BufferedReader(new FileReader(filePath))) {</li>
+                    <li>String line;</li>
+                    <li>while ((line = br.readLine()) != null) {</li>
+                    <li>sb.append(line.trim());</li>
+                    <li>}</li>
+                    <li>} catch (IOException e) {</li>
+                    <li>System.out.println("ファイル読み込みエラー: " + e.getMessage());</li>
+                    <li>}</li>
+                    <li>return sb.toString();</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void chiSquareTest(String bits) {</li>
+                    <li>int ones = 0;</li>
+                    <li>for (char c : bits.toCharArray()) if (c == '1') ones++;</li>
+                    <li>int zeros = bits.length() - ones;</li>
+                    <li>double expected = bits.length() / 2.0;</li>
+                    <li>double chiSquare = (Math.pow(zeros - expected, 2) / expected) + (Math.pow(ones - expected, 2) / expected);</li>
+                    <li>ChiSquaredDistribution chiDist = new ChiSquaredDistribution(1);</li>
+                    <li>double pValue = 1 - chiDist.cumulativeProbability(chiSquare);</li>
+                    <li>System.out.printf("1. カイ二乗検定: χ² = %.4f, p値 = %.6f%n", chiSquare, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void serialTest(String bits) {</li>
+                    <li>int n = bits.length();</li>
+                    <li>int[] count = new int[4];</li>
+                    <li>for (int i = 0; i &lt; n - 1; i++) {</li>
+                    <li>int pair = (bits.charAt(i) - '0') * 2 + (bits.charAt(i + 1) - '0');</li>
+                    <li>count[pair]++;</li>
+                    <li>}</li>
+                    <li>double expected = (n - 1) / 4.0;</li>
+                    <li>double chiSquare = 0;</li>
+                    <li>for (int c : count) chiSquare += Math.pow(c - expected, 2) / expected;</li>
+                    <li>ChiSquaredDistribution chiDist = new ChiSquaredDistribution(3);</li>
+                    <li>double pValue = 1 - chiDist.cumulativeProbability(chiSquare);</li>
+                    <li>System.out.printf("----------------------------------%n");</li>
+                    <li>System.out.printf("2. 連続ペア頻度検定: χ² = %.4f, p値 = %.6f%n", chiSquare, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void binaryRunTest(String bits) {</li>
+                    <li>int n = bits.length();</li>
+                    <li>int runs = 1;</li>
+                    <li>for (int i = 1; i &lt; n; i++) if (bits.charAt(i) != bits.charAt(i - 1)) runs++;</li>
+                    <li>double pi = (double) bits.chars().filter(c -&gt; c == '1').count() / n;</li>
+                    <li>double expected = 2 * n * pi * (1 - pi);</li>
+                    <li>double variance = 2 * n * (4 * pi * pi * (1 - pi) * (1 - pi));</li>
+                    <li>double z = (runs - expected) / Math.sqrt(variance);</li>
+                    <li>double pValue = 2 * (1 - new NormalDistribution().cumulativeProbability(Math.abs(z)));</li>
+                    <li>System.out.printf("----------------------------------%n");</li>
+                    <li>System.out.printf("3. 二進ラン検定: z = %.4f, p値 = %.6f%n", z, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void cusumMaxTest(String bits) {</li>
+                    <li>int sum = 0;</li>
+                    <li>int max = 0;</li>
+                    <li>for (char c : bits.toCharArray()) { sum += (c == '1') ? 1 : -1; max = Math.max(max, Math.abs(sum)); }</li>
+                    <li>NormalDistribution norm = new NormalDistribution();</li>
+                    <li>double pValue = 2 * (1 - norm.cumulativeProbability(max / Math.sqrt(bits.length())));</li>
+                    <li>System.out.printf("----------------------------------%n");</li>
+                    <li>System.out.printf("4. 累積和最大偏差検定: 最大偏差 = %d, p値 = %.6f%n", max, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void runLengthTest(String bits) {</li>
+                    <li>int current = 1, maxRun = 1;</li>
+                    <li>for (int i = 1; i &lt; bits.length(); i++) {</li>
+                    <li>if (bits.charAt(i) == bits.charAt(i - 1)) { current++; maxRun = Math.max(maxRun, current); } else current = 1;</li>
+                    <li>}</li>
+                    <li>NormalDistribution norm = new NormalDistribution();</li>
+                    <li>double pValue = 2 * (1 - norm.cumulativeProbability(maxRun / Math.sqrt(bits.length())));</li>
+                    <li>System.out.printf("----------------------------------%n");</li>
+                    <li>System.out.printf("5. ラン長検定: 最大ラン長 = %d, p値 = %.6f%n", maxRun, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void spectralTest(String bits) {</li>
+                    <li>int n = bits.length();</li>
+                    <li>double mean = 0;</li>
+                    <li>for (char c : bits.toCharArray()) mean += (c == '1') ? 1 : -1;</li>
+                    <li>mean /= n;</li>
+                    <li>double variance = 0;</li>
+                    <li>for (char c : bits.toCharArray()) { double val = (c == '1') ? 1 : -1; variance += (val - mean) * (val - mean); }</li>
+                    <li>double z = mean / Math.sqrt(variance / n);</li>
+                    <li>double pValue = 2 * (1 - new NormalDistribution().cumulativeProbability(Math.abs(z)));</li>
+                    <li>System.out.printf("----------------------------------%n");</li>
+                    <li>System.out.printf("6. スペクトル検定: z = %.4f, p値 = %.6f%n", z, pValue);</li>
+                    <li>printJudgement(pValue);</li>
+                    <li>}</li>
+                    <li></li>
+                    <li>private static void printJudgement(double pValue) {</li>
+                    <li>if (pValue &lt; 0.01) System.out.println("→ 強い偏りあり（棄却）");</li>
+                    <li>else if (pValue &lt; 0.05) System.out.println("→ やや偏りあり（注意）");</li>
+                    <li>else System.out.println("→ 偏りなし（ランダムとみなせる）");</li>
+                    <li>}</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory8">
+                <h2 id="trajectory8">
+                <li>テスト結果と評価</li>
+                </h2>
+                <h4><p><table>
+                    <thead>
+                        <tr><th></th><th>Test.1</th><th>Test.2</th><th>Test.3</th><th>Test.4</th><th>Test.5</th><th>Test.6</th><th>結果</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>B型</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.830113</td><td>p=0.000000</td><td>p=0.998165</td><td>p=0.991878</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>C#型</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.998404</td><td>p=0.996994</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>32-32型</td><td>p=1.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.999043</td><td>p=0.998723</td><td>p=1.000000</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>Ccc型</td><td>p=1.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.999042</td><td>p=0.998723</td><td>p=1.000000</td><td class="result-fail">不合格</td></tr>
+                    </tbody>
+                </table></p></h4>
+                <p><h5>p < 0.01 強く棄却（有意な偏り）0.01 ≤ p < 0.05 やや棄却（注意）0.05 ≤ p ≤ 1 問題なし（統計的にランダム）</h5></p>
+                <h3>評価</h3>
+                <dl>
+                    <dt>B型</dt><dd>一部検定に偏りあるが、ラン検定は非常に良好。</dd>
+                    <dt>C#型</dt><dd>偏り強いが、理想的なところも多々ある。</dd>
+                    <dt>32-32型</dt><dd>偏り最小で全体的に安定している。</dd>
+                    <dt>Ccc型</dt><dd>最も強い偏りを示す。</dd>
+                </dl>
+            </div>
+            <div class="trajectory9">
+                <h2 id="trajectory9">
+                <li>ホワイトニングしてみる</li>
+                </h2>
+                ３～６までの疑似乱数生成器をホワイトニングし、テストにかけていきます。
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.io.BufferedReader;</li>
+                    <li>import java.io.FileReader;</li>
+                    <li>import java.io.IOException;</li>
+                    <li></li>
+                    <li>import org.apache.commons.math3.distribution.ChiSquaredDistribution;</li>
+                    <li>import org.apache.commons.math3.distribution.NormalDistribution;</li>
+                    <li></li>
+                    <li>public class RandomnessAnalyzer {</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li>                        String filePath = "D:\\Randombit\\record.txt";</li>
+                    <li>                        String bits = readBitsFromFile(filePath);</li>
+                    <li>                        if (bits == null || bits.isEmpty()) {</li>
+                    <li>                            System.out.println("ビット列が読み込めませんでした。");</li>
+                    <li>                            return;</li>
+                    <li>                        }</li>
+                    <li>                        System.out.println("===== 前処理（XORホワイトニング + MurmurMix）開始 =====");</li>
+                    <li>                        bits = xorWhitening(bits);</li>
+                    <li>                        bits = murmurMix(bits);</li>
+                    <li>                        System.out.println("ビット列長: " + bits.length());</li>
+                    <li>                        System.out.println("===== 乱数列検定結果 (p値付き) =====");</li>
+                    <li>                        chiSquareTest(bits);</li>
+                    <li>                        serialTest(bits);</li>
+                    <li>                        binaryRunTest(bits);</li>
+                    <li>                        cusumMaxTest(bits);</li>
+                    <li>                        runLengthTest(bits);</li>
+                    <li>                        spectralTest(bits);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static String readBitsFromFile(String filePath) {</li>
+                    <li>                        StringBuilder sb = new StringBuilder();</li>
+                    <li>                        try (BufferedReader br = new BufferedReader(new FileReader(filePath))) {</li>
+                    <li>                            String line;</li>
+                    <li>                            while ((line = br.readLine()) != null) {</li>
+                    <li>                                sb.append(line.trim());</li>
+                    <li>                            }</li>
+                    <li>                        } catch (IOException e) {</li>
+                    <li>                            System.out.println("ファイル読み込みエラー: " + e.getMessage());</li>
+                    <li>                        }</li>
+                    <li>                        return sb.toString();</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static String xorWhitening(String bits) {</li>
+                    <li>                        StringBuilder out = new StringBuilder();</li>
+                    <li>                        int n = bits.length();</li>
+                    <li>                        for (int i = 0; i &lt; n; i++) {</li>
+                    <li>                            int b1 = bits.charAt(i) - '0';</li>
+                    <li>                            int b2 = bits.charAt((i + 2) % n) - '0';</li>
+                    <li>                            out.append((b1 ^ b2));</li>
+                    <li>                        }</li>
+                    <li>                        System.out.println("→ XORホワイトニング完了");</li>
+                    <li>                        return out.toString();</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static String murmurMix(String bits) {</li>
+                    <li>                        StringBuilder out = new StringBuilder();</li>
+                    <li>                        int n = bits.length();</li>
+                    <li>                        for (int i = 0; i + 32 &lt;= n; i += 32) {</li>
+                    <li>                            int block = 0;</li>
+                    <li>                            for (int j = 0; j &lt; 32; j++) {</li>
+                    <li>                                block = (block &lt;&lt; 1) | (bits.charAt(i + j) - '0');</li>
+                    <li>                            }</li>
+                    <li>                            block ^= block &gt;&gt;&gt; 16;</li>
+                    <li>                            block *= 0x85ebca6b;</li>
+                    <li>                            block ^= block &gt;&gt;&gt; 13;</li>
+                    <li>                            block *= 0xc2b2ae35;</li>
+                    <li>                            block ^= block &gt;&gt;&gt; 16;</li>
+                    <li>                            String mixedBits = String.format("%32s", Integer.toBinaryString(block)).replace(' ', '0').substring(0, 32);</li>
+                    <li>                            out.append(mixedBits);</li>
+                    <li>                        }</li>
+                    <li>                        System.out.println("→ MurmurMix適用完了");</li>
+                    <li>                        return out.toString();</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void chiSquareTest(String bits) {</li>
+                    <li>                        int ones = 0;</li>
+                    <li>                        for (char c : bits.toCharArray()) if (c == '1') ones++;</li>
+                    <li>                        int zeros = bits.length() - ones;</li>
+                    <li>                        double expected = bits.length() / 2.0;</li>
+                    <li>                        double chiSquare = (Math.pow(zeros - expected, 2) / expected) + (Math.pow(ones - expected, 2) / expected);</li>
+                    <li>                        ChiSquaredDistribution chiDist = new ChiSquaredDistribution(1);</li>
+                    <li>                        double pValue = 1 - chiDist.cumulativeProbability(chiSquare);</li>
+                    <li>                        System.out.printf("1. カイ二乗検定: χ² = %.4f, p値 = %.6f%n", chiSquare, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void serialTest(String bits) {</li>
+                    <li>                        int n = bits.length();</li>
+                    <li>                        int[] count = new int[4];</li>
+                    <li>                        for (int i = 0; i &lt; n - 1; i++) {</li>
+                    <li>                            int pair = (bits.charAt(i) - '0') * 2 + (bits.charAt(i + 1) - '0');</li>
+                    <li>                            count[pair]++;</li>
+                    <li>                        }</li>
+                    <li>                        double expected = (n - 1) / 4.0;</li>
+                    <li>                        double chiSquare = 0;</li>
+                    <li>                        for (int c : count) chiSquare += Math.pow(c - expected, 2) / expected;</li>
+                    <li>                        ChiSquaredDistribution chiDist = new ChiSquaredDistribution(3);</li>
+                    <li>                        double pValue = 1 - chiDist.cumulativeProbability(chiSquare);</li>
+                    <li>                        System.out.printf("----------------------------------%n");</li>
+                    <li>                        System.out.printf("2. 連続ペア頻度検定: χ² = %.4f, p値 = %.6f%n", chiSquare, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void binaryRunTest(String bits) {</li>
+                    <li>                        int n = bits.length();</li>
+                    <li>                        int runs = 1;</li>
+                    <li>                        for (int i = 1; i &lt; n; i++) if (bits.charAt(i) != bits.charAt(i - 1)) runs++;</li>
+                    <li>                        double pi = (double) bits.chars().filter(c -&gt; c == '1').count() / n;</li>
+                    <li>                        double expected = 2 * n * pi * (1 - pi);</li>
+                    <li>                        double variance = 2 * n * (4 * pi * pi * (1 - pi) * (1 - pi));</li>
+                    <li>                        double z = (runs - expected) / Math.sqrt(variance);</li>
+                    <li>                        double pValue = 2 * (1 - new NormalDistribution().cumulativeProbability(Math.abs(z)) );</li>
+                    <li>                        System.out.printf("----------------------------------%n");</li>
+                    <li>                        System.out.printf("3. 二進ラン検定: z = %.4f, p値 = %.6f%n", z, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void cusumMaxTest(String bits) {</li>
+                    <li>                        int sum = 0, max = 0;</li>
+                    <li>                        for (char c : bits.toCharArray()) {</li>
+                    <li>                            sum += (c == '1') ? 1 : -1;</li>
+                    <li>                            max = Math.max(max, Math.abs(sum));</li>
+                    <li>                        }</li>
+                    <li>                        NormalDistribution norm = new NormalDistribution();</li>
+                    <li>                        double pValue = 2 * (1 - norm.cumulativeProbability(max / Math.sqrt(bits.length())));</li>
+                    <li>                        System.out.printf("----------------------------------%n");</li>
+                    <li>                        System.out.printf("4. 累積和最大偏差検定: 最大偏差 = %d, p値 = %.6f%n", max, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void runLengthTest(String bits) {</li>
+                    <li>                        int current = 1, maxRun = 1;</li>
+                    <li>                        for (int i = 1; i &lt; bits.length(); i++) {</li>
+                    <li>                            if (bits.charAt(i) == bits.charAt(i - 1)) {</li>
+                    <li>                                current++;</li>
+                    <li>                                maxRun = Math.max(maxRun, current);</li>
+                    <li>                            } else current = 1;</li>
+                    <li>                        }</li>
+                    <li>                        NormalDistribution norm = new NormalDistribution();</li>
+                    <li>                        double pValue = 2 * (1 - norm.cumulativeProbability(maxRun / Math.sqrt(bits.length())));</li>
+                    <li>                        System.out.printf("----------------------------------%n");</li>
+                    <li>                        System.out.printf("5. ラン長検定: 最大ラン長 = %d, p値 = %.6f%n", maxRun, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void spectralTest(String bits) {</li>
+                    <li>                        int n = bits.length();</li>
+                    <li>                        double mean = 0, variance = 0;</li>
+                    <li>                        for (char c : bits.toCharArray()) mean += (c == '1') ? 1 : -1;</li>
+                    <li>                        mean /= n;</li>
+                    <li>                        for (char c : bits.toCharArray()) {</li>
+                    <li>                            double val = (c == '1') ? 1 : -1;</li>
+                    <li>                            variance += (val - mean) * (val - mean);</li>
+                    <li>                        }</li>
+                    <li>                        double z = mean / Math.sqrt(variance / n);</li>
+                    <li>                        double pValue = 2 * (1 - new NormalDistribution().cumulativeProbability(Math.abs(z)));</li>
+                    <li>                        System.out.printf("----------------------------------%n");</li>
+                    <li>                        System.out.printf("6. スペクトル検定: z = %.4f, p値 = %.6f%n", z, pValue);</li>
+                    <li>                        printJudgement(pValue);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static void printJudgement(double pValue) {</li>
+                    <li>                        if (pValue &lt; 0.01) {</li>
+                    <li>                            System.out.println("→ 強い偏りあり（棄却）");</li>
+                    <li>                        } else if (pValue &lt; 0.05) {</li>
+                    <li>                            System.out.println("→ やや偏りあり（注意）");</li>
+                    <li>                        } else {</li>
+                    <li>                            System.out.println("→ 偏りなし（ランダムとみなせる）");</li>
+                    <li>                        }</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <div class="trajectory10">
+                <h2 id="trajectory10">
+                <li>ホワイトニング後のテスト結果と評価</li>
+                </h2>
+                <h4><p><table>
+                    <thead>
+                        <tr><th></th><th>Test.1</th><th>Test.2</th><th>Test.3</th><th>Test.4</th><th>Test.5</th><th>Test.6</th><th>結果</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>B型</td><td>p=0.065945</td><td>p=0.000000</td><td>p=0.000011</td><td>p=0.057328</td><td>p=0.998165</td><td>p=0.999853</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>C#型</td><td>p=0.022834</td><td>p=0.004760</td><td>p=0.255728</td><td>p=0.014497</td><td>p=0.998245</td><td>p=0.999818</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>32-32型</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.000000</td><td>p=0.998484</td><td>p=0.999318</td><td class="result-fail">不合格</td></tr>
+                        <tr><td>Ccc型</td><td>p=0.930350</td><td>p=0.682913</td><td>p=0.389306</td><td>p=0.335272</td><td>p=0.996808</td><td>p=0.999993</td><td>合格</td></tr>
+                </table></p></h4>
+                <p><h5>p < 0.01 強く棄却（有意な偏り）0.01 ≤ p < 0.05 やや棄却（注意）0.05 ≤ p ≤ 1 問題なし（統計的にランダム）</h5></p>
+                <h3>評価</h3>
+                <dl>
+                    <dt>B型</dt><dd>全体的に悪くはないが、特定パターンに偏り</dd>
+                    <dt>C#型</dt><dd>良好だが完全ではない</dd>
+                    <dt>32-32型</dt><dd>補正により逆に明確な偏りあり</dd>
+                    <dt>Ccc型</dt><dd>唯一すべて合格、最も高品質な乱数列</dd>
+                </dl>
+            </div>
+            <div class="trajectory11">
+                <h2 id="trajectory11">
+                <li>初心に振り返り疑似乱数生成器BC型を作る</li>
+                </h2>
+                合格したから終わりではありません。<br>
+                Ccc型の大きな欠点は生成速度です。<br>
+                疑似乱数生成器BC型の概要は出力列から0と1のどちらが多いかを検証し、<br>
+                それに合わせてシード値を調整します。<br>
+                今回の生成器のこれまでと違うことは結果に直接補正をかけるのではなく、<br>
+                生成器自体に補正をかけている点です。<br>
+                そのおかげで生成速度は段違いに早いです。<br>
+                しかし今回の補正は0と1の頻度を調整するだけなので性能的にはC#とあまり変わらないです。<br>
+                <br>理解が難しい方は以下のコードを解読してください。<br>
+                <aside>
+                    コード（Java）
+                    <ol>
+                    <li>import java.util.ArrayList;</li>
+                    <li></li>
+                    <li>public class first {</li>
+                    <li></li>
+                    <li>                    static ArrayList&lt;Integer&gt; nums1 = new ArrayList&lt;&gt;();</li>
+                    <li>                    static ArrayList&lt;Integer&gt; nums2 = new ArrayList&lt;&gt;();</li>
+                    <li></li>
+                    <li>                    public static void main(String[] args) {</li>
+                    <li>                        int count1 = 0;</li>
+                    <li>                        int count2 = 16;</li>
+                    <li>                        int count3 = 0;</li>
+                    <li>                        int rock = 0;</li>
+                    <li></li>
+                    <li>                        for (int i = 0; i &lt; 16; i++) {</li>
+                    <li>                            nums1.add(1);</li>
+                    <li>                            nums1.add(0);</li>
+                    <li>                        }</li>
+                    <li></li>
+                    <li>                        while (true) {</li>
+                    <li>                            for(int i = 0; i &lt; (count2 * 2); i++) {</li>
+                    <li>                                count1 += nums1.get(count1);</li>
+                    <li>                                count1++;</li>
+                    <li>                                if (nums1.size() &lt;= count1) {</li>
+                    <li>                                    count1 -= nums1.size();</li>
+                    <li>                                }</li>
+                    <li>                                nums1.add(nums1.get(count1));</li>
+                    <li>                                nums2.add(nums1.get(count1));</li>
+                    <li>                                count3 += nums1.get(count1);</li>
+                    <li>                                nums1.remove(count1);</li>
+                    <li>                            }</li>
+                    <li></li>
+                    <li>                            count3 -= count2;</li>
+                    <li>                            if (0 &lt; count3 &amp;&amp; -4 &lt; rock) {</li>
+                    <li>                                nums1.set(indexOf(1),0);</li>
+                    <li>                                rock--;</li>
+                    <li>                            } else if(count3 &lt; 0 &amp;&amp; rock &lt; 4) {</li>
+                    <li>                                nums1.set(indexOf(0),1);</li>
+                    <li>                                rock++;</li>
+                    <li>                            } else {</li>
+                    <li>                                count3 = 0;</li>
+                    <li>                                rock = 0;</li>
+                    <li>                            }</li>
+                    <li></li>
+                    <li>                            if (nums2.size() &gt; 100) {</li>
+                    <li>                                break;</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li>                        System.out.println(nums2);</li>
+                    <li>                    }</li>
+                    <li></li>
+                    <li>                    private static int indexOf(int i) {</li>
+                    <li>                        for (int idx = 0; idx &lt; nums1.size(); idx++) {</li>
+                    <li>                            if (nums1.get(idx) == i) {</li>
+                    <li>                                return idx;  // 見つかったら位置を返す</li>
+                    <li>                            }</li>
+                    <li>                        }</li>
+                    <li>                        return -1;  // 見つからなければ -1</li>
+                    <li>                    }</li>
+                    <li>}</li>
+                    </ol>
+                </aside>
+            </div>
+            <!--<div class="trajectory12">
+                <h2 id="trajectory12">
+                <li>Ccc型とBC型に詳しく評価してもらう</li>
+                </h2>
+                <p>検定だけでは優れている生成器と言えないのではないかと思い、Ccc型を。<br>
+                一応最新型のBC型を以下の方々に評価してもらいます。</p>
+                評価してもらう方々
+                <a href="https://www.google.com" target="_blank">google</a>、<br>
+            </div>-->
+            <div class="trajectory13">
+                <h2 id="trajectory13">
+                <li>最後に</li>
+                </h2>
+                閉まらない結果ではありますが、これからも研究を続けていこうと考えています。<br>
+                しかしCSPRNGを目指そうという考えは研究中途、だんだん薄まってきました。<br>
+                代わりに周期が長く質が良くて生成速度も速い疑似乱数生成器を作ろうとする考えになっていきました。<br>
+                CSPRNGの用途は主に暗号や認証の場面で用いるのですが、<br>
+                あるゲームでの乱数生成の際、もっと良い乱数生成の方法があるのではないかと考えたのが研究のきっかけとなります。<br>
+                それゆえ暗号や認証には興味がなく、よくゲームで採用される疑似乱数生成器を上回る生成器が発明できれば私は満足だと気付きました。<br>
+                見苦しさも残る中、一読くださりありがとうございました。
+            </div>
+        </ol>
+<div id="gif-viewer-overlay">
+    <img src="" alt="">
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const overlay = document.getElementById("gif-viewer-overlay");
+    const overlayImg = overlay.querySelector("img");
+
+    // すべての GIF にクリックイベントを追加
+    document.querySelectorAll('img[src$=".gif"]').forEach(gif => {
+        gif.style.cursor = "pointer";
+        gif.addEventListener("click", () => {
+            overlayImg.src = gif.src;
+            overlay.style.display = "flex";
+        });
+    });
+
+    // クリックすると閉じる
+    overlay.addEventListener("click", () => {
+        overlay.style.display = "none";
+        overlayImg.src = "";
+    });
+});
+</script>
+    </body>
+    <sddress>
+        <p>ご意見はこちらに：
+        <a href="mailto:ay1224074@gs.seito-fku.ed.jp?subject=ご意見&body=ご記入ください%0A">ay1224074@gs.seito-fku.ed.jp</a>
+        </p>
+    </sddress>
+</html>
